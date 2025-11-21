@@ -1,0 +1,268 @@
+import tkinter as tk
+from tkinter import ttk, messagebox
+from datetime import datetime
+import os
+from pathlib import Path
+import openpyxl
+from openpyxl import Workbook
+from openpyxl.styles import Font, Alignment, PatternFill
+
+class AlbumTracker:
+    def __init__(self, root):
+        self.root = root
+        self.root.title("Album Tracker")
+        self.root.geometry("550x500")
+        self.albums = []
+        
+        # Create folder in Documents and set file path
+        documents_folder = Path.home() / "Documents" / "Albums Tracker"
+        documents_folder.mkdir(parents=True, exist_ok=True)
+        self.excel_file_path = documents_folder / "Albums listened to.xlsx"
+        
+        # Initialize Excel file if it doesn't exist
+        self.initialize_excel_file()
+        
+        # Create vinyl record background
+        self.create_vinyl_background()
+        
+        # Main container with semi-transparent background
+        main_frame = tk.Frame(root, bg='#1a1a1a')
+        main_frame.place(relx=0.5, rely=0.5, anchor="center", width=520, height=470)
+        
+        # Title
+        title_label = tk.Label(main_frame, text="Album Tracker", font=("Arial", 16, "bold"), 
+                              bg='#1a1a1a', fg='#f0f0f0')
+        title_label.pack(pady=10)
+        
+        # Input frame
+        input_frame = tk.Frame(main_frame, bg='#1a1a1a')
+        input_frame.pack(fill="x", padx=10, pady=5)
+        
+        # Artist input
+        tk.Label(input_frame, text="Artist:", bg='#1a1a1a', fg='#f0f0f0').grid(row=0, column=0, sticky="w", pady=5)
+        self.artist_entry = tk.Entry(input_frame, width=30, bg='#2a2a2a', fg='#f0f0f0', insertbackground='white')
+        self.artist_entry.grid(row=0, column=1, sticky="ew", pady=5)
+        
+        # Album input
+        tk.Label(input_frame, text="Album:", bg='#1a1a1a', fg='#f0f0f0').grid(row=1, column=0, sticky="w", pady=5)
+        self.album_entry = tk.Entry(input_frame, width=30, bg='#2a2a2a', fg='#f0f0f0', insertbackground='white')
+        self.album_entry.grid(row=1, column=1, sticky="ew", pady=5)
+        
+        # Year Released input
+        tk.Label(input_frame, text="Year Released:", bg='#1a1a1a', fg='#f0f0f0').grid(row=2, column=0, sticky="w", pady=5)
+        self.year_entry = tk.Entry(input_frame, width=30, bg='#2a2a2a', fg='#f0f0f0', insertbackground='white')
+        self.year_entry.grid(row=2, column=1, sticky="ew", pady=5)
+        
+        # Date Listened input
+        tk.Label(input_frame, text="Date Listened:", bg='#1a1a1a', fg='#f0f0f0').grid(row=3, column=0, sticky="w", pady=5)
+        self.date_listened_entry = tk.Entry(input_frame, width=30, bg='#2a2a2a', fg='#f0f0f0', insertbackground='white')
+        self.date_listened_entry.insert(0, datetime.now().strftime("%Y-%m-%d"))
+        self.date_listened_entry.grid(row=3, column=1, sticky="ew", pady=5)
+        
+        # Format Listened On input (dropdown)
+        tk.Label(input_frame, text="Format Listened On:", bg='#1a1a1a', fg='#f0f0f0').grid(row=4, column=0, sticky="w", pady=5)
+        self.format_var = tk.StringVar(value="Streaming")
+        format_options = ["Streaming", "Local File", "CD", "Vinyl"]
+        self.format_dropdown = ttk.Combobox(input_frame, textvariable=self.format_var, values=format_options, 
+                                           state="readonly", width=27)
+        self.format_dropdown.grid(row=4, column=1, sticky="ew", pady=5)
+        
+        # Rating input
+        tk.Label(input_frame, text="Rating (1-5):", bg='#1a1a1a', fg='#f0f0f0').grid(row=5, column=0, sticky="w", pady=5)
+        self.rating_var = tk.IntVar(value=5)
+        self.rating_spinbox = tk.Spinbox(input_frame, from_=1, to=5, textvariable=self.rating_var, width=10,
+                                        bg='#2a2a2a', fg='#f0f0f0', buttonbackground='#3a3a3a')
+        self.rating_spinbox.grid(row=5, column=1, sticky="w", pady=5)
+        
+        input_frame.columnconfigure(1, weight=1)
+        
+        # Button frame
+        button_frame = tk.Frame(main_frame, bg='#1a1a1a')
+        button_frame.pack(fill="x", padx=10, pady=5)
+        
+        add_btn = tk.Button(button_frame, text="Add Album", command=self.add_album,
+                           bg='#3a3a3a', fg='#f0f0f0', activebackground='#4a4a4a')
+        add_btn.pack(side="left", padx=5)
+        
+        clear_btn = tk.Button(button_frame, text="Clear List", command=self.clear_list,
+                             bg='#3a3a3a', fg='#f0f0f0', activebackground='#4a4a4a')
+        clear_btn.pack(side="left", padx=5)
+        
+        show_path_btn = tk.Button(button_frame, text="Show Save Location", command=self.show_save_path,
+                                 bg='#3a3a3a', fg='#f0f0f0', activebackground='#4a4a4a')
+        show_path_btn.pack(side="left", padx=5)
+        
+        open_excel_btn = tk.Button(button_frame, text="Open Excel", command=self.open_excel,
+                                   bg='#3a3a3a', fg='#f0f0f0', activebackground='#4a4a4a')
+        open_excel_btn.pack(side="left", padx=5)
+        
+        # Listbox frame
+        list_frame = tk.Frame(main_frame, bg='#1a1a1a')
+        list_frame.pack(fill="both", expand=True, padx=10, pady=5)
+        
+        tk.Label(list_frame, text="Albums Added:", font=("Arial", 10, "bold"),
+                bg='#1a1a1a', fg='#f0f0f0').pack(anchor="w")
+        
+        scrollbar = tk.Scrollbar(list_frame)
+        scrollbar.pack(side="right", fill="y")
+        
+        self.listbox = tk.Listbox(list_frame, yscrollcommand=scrollbar.set, height=12,
+                                 bg='#2a2a2a', fg='#f0f0f0', selectbackground='#4a4a4a')
+        self.listbox.pack(fill="both", expand=True, side="left")
+        scrollbar.config(command=self.listbox.yview)
+    
+    def create_vinyl_background(self):
+        """Create a vinyl record-inspired background"""
+        canvas = tk.Canvas(self.root, width=550, height=500, highlightthickness=0)
+        canvas.pack(fill="both", expand=True)
+        
+        # Gradient background
+        canvas.create_rectangle(0, 0, 550, 500, fill='#1a1a1a', outline='')
+        
+        # Draw vinyl record circles
+        center_x, center_y = 275, 250
+        
+        # Outer edge of record
+        canvas.create_oval(75, 50, 475, 450, fill='#0a0a0a', outline='#2a2a2a', width=2)
+        
+        # Grooves (concentric circles)
+        for i in range(10, 180, 8):
+            canvas.create_oval(center_x-i, center_y-i, center_x+i, center_y+i, 
+                             outline='#1a1a1a', width=1)
+        
+        # Label area (center)
+        canvas.create_oval(175, 150, 375, 350, fill='#2a2a2a', outline='#3a3a3a', width=2)
+        
+        # Center hole
+        canvas.create_oval(260, 235, 290, 265, fill='#0a0a0a', outline='#3a3a3a', width=2)
+    
+    def initialize_excel_file(self):
+        """Create Excel file with headers if it doesn't exist"""
+        if not self.excel_file_path.exists():
+            wb = Workbook()
+            ws = wb.active
+            ws.title = "Albums"
+            
+            # Create headers
+            headers = ["Artist", "Album", "Year Released", "Date Listened", "Format Listened On", "Rating"]
+            ws.append(headers)
+            
+            # Style the header row
+            header_fill = PatternFill(start_color="404040", end_color="404040", fill_type="solid")
+            header_font = Font(bold=True, color="FFFFFF")
+            
+            for cell in ws[1]:
+                cell.fill = header_fill
+                cell.font = header_font
+                cell.alignment = Alignment(horizontal="center")
+            
+            # Set column widths
+            ws.column_dimensions['A'].width = 25
+            ws.column_dimensions['B'].width = 30
+            ws.column_dimensions['C'].width = 15
+            ws.column_dimensions['D'].width = 15
+            ws.column_dimensions['E'].width = 20
+            ws.column_dimensions['F'].width = 10
+            
+            wb.save(self.excel_file_path)
+        else:
+            # If file exists, check if it has the old format and update headers
+            try:
+                wb = openpyxl.load_workbook(self.excel_file_path)
+                ws = wb.active
+                
+                # Check if Format column exists (column E should be "Format Listened On")
+                if ws.cell(1, 5).value != "Format Listened On":
+                    # Old format detected, need to update
+                    # Insert new column E for Format
+                    ws.insert_cols(5)
+                    ws.cell(1, 5).value = "Format Listened On"
+                    
+                    # Style the new header
+                    header_fill = PatternFill(start_color="404040", end_color="404040", fill_type="solid")
+                    header_font = Font(bold=True, color="FFFFFF")
+                    ws.cell(1, 5).fill = header_fill
+                    ws.cell(1, 5).font = header_font
+                    ws.cell(1, 5).alignment = Alignment(horizontal="center")
+                    
+                    # Update column width
+                    ws.column_dimensions['E'].width = 20
+                    ws.column_dimensions['F'].width = 10
+                    
+                    wb.save(self.excel_file_path)
+            except Exception as e:
+                print(f"Error updating Excel file format: {e}")
+        
+    def add_album(self):
+        artist = self.artist_entry.get().strip()
+        album = self.album_entry.get().strip()
+        year = self.year_entry.get().strip()
+        date_listened = self.date_listened_entry.get().strip()
+        format_listened = self.format_var.get()
+        rating = self.rating_var.get()
+        
+        if not artist or not album or not date_listened:
+            messagebox.showwarning("Input Error", "Please fill in Artist, Album, and Date Listened fields.")
+            return
+        
+        rating_stars = "★" * rating
+        year_text = f" [{year}]" if year else ""
+        entry = f"{artist} - {album}{year_text} (Listened: {date_listened}, Format: {format_listened}) - {rating_stars}"
+        self.albums.append(entry)
+        self.listbox.insert(tk.END, entry)
+        
+        # Append to Excel file immediately
+        self.append_to_excel(artist, album, year, date_listened, format_listened, rating)
+        
+        # Clear input fields
+        self.artist_entry.delete(0, tk.END)
+        self.album_entry.delete(0, tk.END)
+        self.year_entry.delete(0, tk.END)
+        self.date_listened_entry.delete(0, tk.END)
+        self.date_listened_entry.insert(0, datetime.now().strftime("%Y-%m-%d"))
+        self.format_var.set("Streaming")
+        
+        messagebox.showinfo("Success", f"Album added and saved to:\n{self.excel_file_path}")
+    
+    def append_to_excel(self, artist, album, year, date_listened, format_listened, rating):
+        """Append a single entry to the Excel file"""
+        try:
+            wb = openpyxl.load_workbook(self.excel_file_path)
+            ws = wb.active
+            
+            # Add new row
+            ws.append([artist, album, year, date_listened, format_listened, rating])
+            
+            # Center align the new row
+            row_num = ws.max_row
+            for cell in ws[row_num]:
+                cell.alignment = Alignment(horizontal="center")
+            
+            wb.save(self.excel_file_path)
+        except Exception as e:
+            messagebox.showerror("Error", f"Failed to save to Excel file: {e}")
+    
+    def clear_list(self):
+        if messagebox.askyesno("Clear List", "Are you sure you want to clear the display list?\n(This won't delete the saved Excel file)"):
+            self.albums.clear()
+            self.listbox.delete(0, tk.END)
+            messagebox.showinfo("Success", "Display list cleared!")
+    
+    def show_save_path(self):
+        """Show where the Excel file is saved"""
+        messagebox.showinfo("Save Location", f"Albums are saved to:\n\n{self.excel_file_path}")
+    
+    def open_excel(self):
+        """Open the Excel file in the default application"""
+        try:
+            if self.excel_file_path.exists():
+                os.startfile(self.excel_file_path)
+            else:
+                messagebox.showwarning("File Not Found", "No Excel file exists yet. Add an album first!")
+        except Exception as e:
+            messagebox.showerror("Error", f"Failed to open Excel file: {e}")
+
+if __name__ == "__main__":
+    root = tk.Tk()
+    app = AlbumTracker(root)
+    root.mainloop()
